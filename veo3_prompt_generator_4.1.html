@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Veo 3.1 · Генератор промптов</title>
+<style>
+:root{
+  --bg:#15151a;
+  --bg-panel:#1d1d24;
+  --bg-panel-2:#24242c;
+  --bg-input:#2a2a33;
+  --border:#37373f;
+  --border-soft:#2c2c34;
+  --text:#f0ede6;
+  --text-muted:#a3a0ac;
+  --text-dim:#716e7a;
+  --amber:#e6a13d;
+  --amber-dim:#8a6428;
+  --teal:#3fa89f;
+  --teal-dim:#265b56;
+  --danger:#c1584a;
+  --accent-contrast:#1c1305;
+  --slate-a:#232329;
+  --slate-b:#1c1c21;
+  --radius:3px;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Roboto Mono", monospace;
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+html[data-theme="light"]{
+  --bg:#f3f1ea;
+  --bg-panel:#ffffff;
+  --bg-panel-2:#f2efe6;
+  --bg-input:#ffffff;
+  --border:#ddd6c4;
+  --border-soft:#e8e2d2;
+  --text:#221f18;
+  --text-muted:#5b564a;
+  --text-dim:#8f8875;
+  --amber:#b06a17;
+  --amber-dim:#e9cd9d;
+  --teal:#1c7a71;
+  --teal-dim:#bfe4de;
+  --danger:#ad3d2f;
+  --accent-contrast:#ffffff;
+  --slate-a:#efe9d8;
+  --slate-b:#e6dec9;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0) 200px),
+    var(--bg);
+  color:var(--text);
+  font-family:var(--sans);
+  font-size:14px;
+  line-height:1.5;
+  transition:background .15s, color .15s;
+}
+html[data-theme="light"] body{
+  background: linear-gradient(180deg, rgba(0,0,0,0.015), rgba(0,0,0,0) 200px), var(--bg);
+}
+::selection{background:var(--amber-dim); color:#111;}
+
+/* ---------- theme toggle ---------- */
+.theme-toggle{display:flex; gap:3px; background:var(--bg-input); padding:3px; border-radius:6px; border:1px solid var(--border);}
+.theme-btn{
+  flex:1; background:transparent; border:none; color:var(--text-dim);
+  padding:7px 6px; border-radius:4px; font-size:11px; cursor:pointer; font-family:var(--mono);
+  display:flex; align-items:center; justify-content:center; gap:5px; font-weight:600;
+}
+.theme-btn.active{background:var(--amber); color:var(--accent-contrast);}
+.theme-btn:not(.active):hover{color:var(--text);}
+
+/* ---------- layout ---------- */
+.app{
+  display:grid;
+  grid-template-columns: 250px minmax(0,1fr) 420px;
+  min-height:100vh;
+}
+/* Responsive overrides for .app/.sidebar/.preview/.modes live at the END of this
+   stylesheet (see "tablet / intermediate" and "phone" blocks) — they must come
+   after every base rule for those selectors so the cascade picks them up. */
+
+/* ---------- sidebar ---------- */
+.sidebar{
+  background:var(--bg-panel);
+  border-right:1px solid var(--border);
+  padding:22px 16px;
+  position:sticky; top:0; height:100vh; overflow-y:auto;
+  display:flex; flex-direction:column; gap:22px;
+}
+.brand{display:flex; flex-direction:column; gap:2px;}
+.brand .kicker{
+  font-family:var(--mono); font-size:10px; letter-spacing:.18em; text-transform:uppercase;
+  color:var(--amber);
+}
+.brand h1{
+  font-family:var(--serif); font-weight:700; font-size:22px; margin:2px 0 0; letter-spacing:.01em;
+}
+.brand .sub{color:var(--text-dim); font-size:11.5px; margin-top:4px;}
+
+.modes{display:flex; flex-direction:column; gap:6px;}
+.modes .label{
+  font-family:var(--mono); font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--amber);
+  margin:0 0 6px; padding-bottom:8px; border-bottom:1px solid var(--border-soft); font-weight:700;
+}
+.mode-btn{
+  text-align:left;
+  background:transparent; border:1px solid transparent; color:var(--text-muted);
+  padding:9px 10px; border-radius:var(--radius); cursor:pointer; font-size:13px;
+  display:flex; flex-direction:column; gap:1px;
+  transition:background .12s, color .12s, border-color .12s;
+}
+.mode-btn .t{font-weight:600; color:inherit;}
+.mode-btn .d{font-size:11px; color:var(--text-dim);}
+.mode-btn:hover{background:var(--bg-panel-2); color:var(--text);}
+.mode-btn.active{
+  background:var(--bg-panel-2); color:var(--text); border-color:var(--amber-dim);
+  box-shadow: inset 3px 0 0 var(--amber);
+}
+
+.sidebar-foot{margin-top:auto; padding-top:14px; border-top:1px solid var(--border-soft);}
+.sidebar-foot a{color:var(--teal); text-decoration:none; font-size:11.5px;}
+.sidebar-foot a:hover{text-decoration:underline;}
+.sidebar-foot .note{color:var(--text-dim); font-size:11px; margin-top:8px;}
+.reset-btn{
+  width:100%; margin-top:10px; background:transparent; border:1px solid var(--border);
+  color:var(--text-muted); padding:8px 10px; border-radius:var(--radius); cursor:pointer; font-size:12px;
+}
+.reset-btn:hover{border-color:var(--danger); color:var(--danger);}
+
+/* ---------- slate header ---------- */
+.slate{
+  margin:24px 26px 6px;
+  background:repeating-linear-gradient(115deg, var(--slate-a) 0 22px, var(--slate-b) 22px 44px);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:14px 18px;
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  font-family:var(--mono);
+}
+.slate .field{display:flex; flex-direction:column; gap:2px;}
+.slate .field .k{font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--text-dim);}
+.slate .field .v{font-size:13px; color:var(--amber); font-weight:600;}
+.slate .field .v.teal{color:var(--teal);}
+
+/* ---------- main form column ---------- */
+.main{padding:6px 24px 40px; min-width:0;}
+.intro{color:var(--text-dim); font-size:11.5px; margin:8px 0 14px; max-width:76ch;}
+
+.card{
+  background:var(--bg-panel);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  margin-bottom:12px;
+  overflow:hidden;
+}
+.card-head{
+  padding:10px 14px; border-bottom:1px solid var(--border-soft);
+  display:flex; align-items:baseline; gap:10px;
+}
+.card-head .num{font-family:var(--mono); color:var(--amber); font-size:11px;}
+.card-head h2{font-size:13.5px; margin:0; font-weight:700; letter-spacing:.01em;}
+.card-head .hint{color:var(--text-dim); font-size:10.5px; margin-left:auto; text-align:right;}
+.card-body{padding:12px 14px 13px; display:grid; gap:10px;}
+.row2{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+.row3{display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;}
+.row4{display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:10px;}
+@media (max-width:760px){.row2,.row3,.row4{grid-template-columns:1fr;}}
+.shared-row{display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start;}
+@media (max-width:900px){.shared-row{grid-template-columns:1fr;}}
+
+label{display:block; font-size:11.5px; color:var(--text-muted); margin-bottom:5px; font-weight:600;}
+label .opt{color:var(--text-dim); font-weight:400;}
+select, input[type=text], input[type=number], textarea{
+  width:100%; background:var(--bg-input); border:1px solid var(--border);
+  color:var(--text); padding:8px 9px; border-radius:var(--radius); font-family:inherit; font-size:13px;
+}
+textarea{resize:vertical; min-height:56px; line-height:1.45;}
+select:focus, input:focus, textarea:focus{outline:none; border-color:var(--teal); box-shadow:0 0 0 1px var(--teal-dim);}
+select{cursor:pointer;}
+input::placeholder, textarea::placeholder{color:var(--text-dim);}
+
+.custom-wrap{margin-top:7px; display:none;}
+.custom-wrap.show{display:block;}
+
+.pill-row{display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;}
+.pill{
+  font-family:var(--mono); font-size:10.5px; padding:3px 8px; border-radius:999px;
+  border:1px solid var(--border); color:var(--text-dim); cursor:pointer; background:transparent;
+}
+.pill:hover{border-color:var(--amber-dim); color:var(--amber);}
+
+/* dynamic list rows (dialogue / sfx / segments / ingredients) */
+.list{display:flex; flex-direction:column; gap:10px;}
+.list-item{
+  border:1px solid var(--border-soft); border-radius:var(--radius); padding:10px 10px 10px 14px;
+  background:var(--bg-panel-2); position:relative;
+}
+.list-item::before{
+  content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--teal-dim);
+}
+.list-item .item-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+.list-item .item-grid.three{grid-template-columns:1fr 1fr 1fr;}
+@media (max-width:640px){.list-item .item-grid, .list-item .item-grid.three{grid-template-columns:1fr;}}
+.item-remove{
+  position:absolute; top:6px; right:6px; background:transparent; border:none; color:var(--text-dim);
+  cursor:pointer; font-size:14px; line-height:1; padding:4px 6px; border-radius:var(--radius);
+}
+.item-remove:hover{color:var(--danger); background:rgba(193,88,74,.1);}
+.add-btn{
+  align-self:flex-start; background:transparent; border:1px dashed var(--border);
+  color:var(--teal); padding:8px 12px; border-radius:var(--radius); cursor:pointer; font-size:12px; font-weight:600;
+}
+.add-btn:hover{border-color:var(--teal); background:rgba(63,168,159,.08);}
+
+.segment-time{display:flex; align-items:center; gap:6px; font-family:var(--mono);}
+.segment-time input{width:64px; text-align:center;}
+.segment-time span{color:var(--text-dim);}
+
+.mode-panel{display:none;}
+.mode-panel.active{display:block;}
+
+/* ---------- preview column ---------- */
+.preview{
+  background:var(--bg-panel);
+  border-left:1px solid var(--border);
+  position:sticky; top:0; height:100vh;
+  display:flex; flex-direction:column;
+}
+.preview-head{padding:16px 18px 0; display:flex; align-items:flex-start; justify-content:space-between; gap:10px;}
+.preview-head .kicker{font-family:var(--mono); font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--amber);}
+.preview-head h2{font-family:var(--serif); font-size:19px; margin:4px 0 12px;}
+.mobile-close{display:none; background:var(--bg-input); border:1px solid var(--border); color:var(--text-muted); width:30px; height:30px; border-radius:var(--radius); cursor:pointer; font-size:14px;}
+.tabs{display:flex; gap:4px; padding:0 18px; border-bottom:1px solid var(--border);}
+.tab-btn{
+  background:transparent; border:none; color:var(--text-dim); padding:9px 14px; font-size:12.5px;
+  font-weight:600; cursor:pointer; border-bottom:2px solid transparent; font-family:var(--mono);
+}
+.tab-btn.active{color:var(--text); border-bottom-color:var(--amber);}
+.preview-body{flex:1; overflow-y:auto; padding:16px 18px 8px;}
+.output-pane{display:none;}
+.output-pane.active{display:block;}
+.output-pane pre{
+  margin:0; white-space:pre-wrap; word-break:break-word;
+  font-family:var(--mono); font-size:12px; line-height:1.6; color:var(--text-muted);
+  background:var(--bg-input); border:1px solid var(--border); border-radius:var(--radius);
+  padding:14px; max-height:calc(100vh - 230px); overflow-y:auto;
+}
+.preview-actions{
+  display:flex; gap:8px; padding:12px 18px 18px; border-top:1px solid var(--border);
+}
+.btn{
+  flex:1; background:var(--bg-input); border:1px solid var(--border); color:var(--text);
+  padding:10px 10px; border-radius:var(--radius); cursor:pointer; font-size:12.5px; font-weight:600;
+}
+.btn:hover{border-color:var(--amber-dim);}
+.btn.primary{background:var(--amber); color:var(--accent-contrast); border-color:var(--amber);}
+.btn.primary:hover{filter:brightness(1.08);}
+.btn.copied{background:var(--teal); border-color:var(--teal); color:var(--accent-contrast);}
+
+.char-count{font-family:var(--mono); font-size:10.5px; color:var(--text-dim); padding:0 18px 10px; margin-top:-6px;}
+
+footer.credit{
+  padding:18px 18px 24px; color:var(--text-dim); font-size:10.5px; border-top:1px solid var(--border-soft);
+}
+footer.credit a{color:var(--teal);}
+
+/* ---------- mobile floating trigger + drawer ---------- */
+.mobile-fab{
+  display:none; position:fixed; right:16px; bottom:16px; z-index:60;
+  background:var(--amber); color:var(--accent-contrast); border:none; border-radius:999px;
+  padding:13px 20px; font-size:13px; font-weight:700; cursor:pointer;
+  box-shadow:0 6px 20px rgba(0,0,0,.35);
+}
+.drawer-backdrop{display:none;}
+
+/* ---------- tablet / intermediate (471px – 1180px) ---------- */
+@media (max-width: 1180px){
+  .app{grid-template-columns: 1fr;}
+
+  .preview{position:static; height:auto; border-left:none; border-top:1px solid var(--border);}
+
+  .sidebar{
+    position:static; height:auto; border-right:none; border-bottom:1px solid var(--border);
+    flex-direction:row; flex-wrap:wrap; align-items:center; overflow-x:visible;
+    gap:12px 20px; padding:14px 18px;
+  }
+  .brand{flex:0 0 auto;}
+  .brand .sub{display:none;}
+  .theme-toggle{flex:0 0 auto; width:190px;}
+  .modes{flex:1 1 280px; flex-direction:row; flex-wrap:wrap; gap:6px;}
+  .modes .label{flex-basis:100%; margin-bottom:2px; padding-bottom:4px;}
+  .mode-btn{flex:1 1 160px; padding:7px 9px;}
+  .mode-btn .d{display:none;}
+  .sidebar-foot{
+    flex-basis:100%; margin-top:0; padding-top:10px; border-top:1px solid var(--border-soft);
+    display:flex; align-items:center; gap:16px;
+  }
+  .sidebar-foot .note{display:none;}
+  .reset-btn{width:auto; margin-top:0; white-space:nowrap;}
+
+  .slate{margin:16px 16px 4px; flex-wrap:wrap; row-gap:8px;}
+  .main{padding:6px 18px 40px;}
+  .card-head{flex-wrap:wrap; row-gap:4px;}
+}
+
+/* ---------- phone (up to ~470px) ---------- */
+@media (max-width: 470px){
+  .sidebar{
+    flex-direction:column; align-items:stretch; gap:10px; padding:12px 14px;
+  }
+  .brand h1{font-size:18px;}
+  .brand .sub{display:none;}
+  .theme-toggle{width:100%; flex:0 0 auto;}
+  .modes{flex-direction:column; flex:0 0 auto;}
+  .modes .label{flex-basis:auto; margin-bottom:4px; padding-bottom:6px;}
+  .mode-btn{flex:1 1 auto; padding:8px 9px;}
+  .mode-btn .d{display:none;}
+  .sidebar-foot{flex-basis:auto; flex-direction:column; align-items:flex-start; gap:6px; padding-top:10px;}
+  .sidebar-foot .note{display:none;}
+  .sidebar-foot a{font-size:11px;}
+  .reset-btn{width:100%; margin-top:2px;}
+
+  .main{padding:6px 14px 90px;}
+  .slate{margin:14px 0 4px; padding:10px 12px; gap:10px 14px;}
+  .slate .field .v{font-size:12px;}
+  .intro{display:none;}
+  .card-head .hint{flex-basis:100%; text-align:left; margin-left:0;}
+
+  /* preview becomes a bottom drawer, opened via the floating button */
+  .preview{
+    position:fixed; inset:auto 0 0 0; height:82vh; max-height:82vh;
+    border-left:none; border-top:1px solid var(--border);
+    border-radius:14px 14px 0 0; box-shadow:0 -8px 30px rgba(0,0,0,.4);
+    transform:translateY(102%); transition:transform .28s ease; z-index:70;
+  }
+  .preview.open{transform:translateY(0);}
+  .mobile-close{display:block;}
+  .mobile-fab{display:block;}
+  body.drawer-open{overflow:hidden;}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="kicker">enegy AI · promting</div>
+    </div>
+
+    <div class="theme-toggle" role="group" aria-label="Тема оформления">
+      <button class="theme-btn" data-theme-btn="dark">🌙 Тёмная</button>
+      <button class="theme-btn" data-theme-btn="light">☀️ Светлая</button>
+    </div>
+
+    <div class="modes">
+      <div class="label">Режимы сборки</div>
+      <button class="mode-btn active" data-mode="standard">
+        <span class="t">01 · Стандартный кадр</span>
+        <span class="d">Cinematography + Subject + Action + Context + Style</span>
+      </button>
+      <button class="mode-btn" data-mode="timestamp">
+        <span class="t">02 · Таймкод-сцена</span>
+        <span class="d">Несколько кадров с таймингом в одной генерации</span>
+      </button>
+      <button class="mode-btn" data-mode="transition">
+        <span class="t">03 · First &amp; Last Frame</span>
+        <span class="d">Переход между стартовым и финальным кадром</span>
+      </button>
+      <button class="mode-btn" data-mode="ingredients">
+        <span class="t">04 · Ingredients to Video</span>
+        <span class="d">Сцена с диалогом и референсами персонажей</span>
+      </button>
+    </div>
+
+    <div class="sidebar-foot">
+      <a href="https://cloud.google.com/blog/products/ai-machine-learning/ultimate-prompting-guide-for-veo-3-1" target="_blank" rel="noopener">Источник: Veo 3.1 Guide ↗</a>
+      <div class="note">Заполнять на английском.</div>
+      <button class="reset-btn" id="resetBtn">Сбросить всё</button>
+    </div>
+  </aside>
+
+  <!-- ============ MAIN FORM ============ -->
+  <main class="main">
+
+    <div class="slate">
+      <div class="field"><span class="k">Mode</span><span class="v" id="slateMode">Standard</span></div>
+      <div class="field"><span class="k">Aspect</span><span class="v teal" id="slateAspect">16:9</span></div>
+      <div class="field"><span class="k">Res</span><span class="v teal" id="slateRes">1080p</span></div>
+      <div class="field"><span class="k">Duration</span><span class="v teal" id="slateDur">8s</span></div>
+      <div class="field"><span class="k">Shots</span><span class="v" id="slateShots">1</span></div>
+    </div>
+
+    <p class="intro">Заполните блоки — предустановки из официального гайда уже подставлены, их можно менять или переключить на «Своё значение…». Промпт и JSON справа обновляются мгновенно.</p>
+
+    <!-- ============ STANDARD MODE ============ -->
+    <section class="mode-panel active" data-panel="standard">
+
+      <div class="card">
+        <div class="card-head"><span class="num">01</span><h2>Cinematography — операторская работа</h2><span class="hint">движение камеры + композиция + оптика</span></div>
+        <div class="card-body">
+          <div class="row3">
+            <div>
+              <label>Движение камеры</label>
+              <select data-field="std.camMove" data-custom="std.camMoveCustom"></select>
+              <div class="custom-wrap"><input type="text" data-field="std.camMoveCustom" placeholder="например: whip-pan into a spinning blur"></div>
+            </div>
+            <div>
+              <label>Композиция / план</label>
+              <select data-field="std.composition" data-custom="std.compositionCustom"></select>
+              <div class="custom-wrap"><input type="text" data-field="std.compositionCustom" placeholder="например: over-the-shoulder two-shot"></div>
+            </div>
+            <div>
+              <label>Оптика и фокус</label>
+              <select data-field="std.lens" data-custom="std.lensCustom"></select>
+              <div class="custom-wrap"><input type="text" data-field="std.lensCustom" placeholder="например: anamorphic lens with heavy flares"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="num">02</span><h2>Subject · Action · Context</h2><span class="hint">герой — действие — окружение</span></div>
+        <div class="card-body">
+          <div class="row3">
+            <div><label>Subject — главный герой</label><textarea data-field="std.subject" placeholder="a tired corporate worker in a wrinkled 1980s suit"></textarea></div>
+            <div><label>Action — что он делает</label><textarea data-field="std.action" placeholder="rubbing his temples in exhaustion, glancing at a blinking cursor"></textarea></div>
+            <div><label>Context — окружение и фон</label><textarea data-field="std.context" placeholder="a cluttered office late at night, a bulky 1980s computer humming on the desk"></textarea></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="num">03</span><h2>Soundstage — звук</h2><span class="hint">диалоги, SFX, амбиент</span></div>
+        <div class="card-body">
+          <label>Реплики диалога <span class="opt">(необязательно)</span></label>
+          <div class="list" id="std-dialogue-list"></div>
+          <button class="add-btn" data-add="std-dialogue">+ добавить реплику</button>
+
+          <label style="margin-top:6px;">Звуковые эффекты (SFX)</label>
+          <div class="list" id="std-sfx-list"></div>
+          <button class="add-btn" data-add="std-sfx">+ добавить SFX</button>
+
+          <label style="margin-top:6px;">Фоновый шум (ambient noise)</label>
+          <input type="text" data-field="std.ambient" placeholder="the quiet hum of a starship bridge">
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ============ TIMESTAMP MODE ============ -->
+    <section class="mode-panel" data-panel="timestamp">
+      <div class="card">
+        <div class="card-head"><span class="num">01</span><h2>Таймкод-сегменты сцены</h2><span class="hint">каждый сегмент — отдельный план внутри одной генерации</span></div>
+        <div class="card-body">
+          <div class="list" id="ts-segments-list"></div>
+          <button class="add-btn" data-add="ts-segment">+ добавить сегмент</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ TRANSITION MODE ============ -->
+    <section class="mode-panel" data-panel="transition">
+      <div class="card">
+        <div class="card-head"><span class="num">01</span><h2>Референсные кадры</h2><span class="hint">для Gemini 2.5 Flash Image</span></div>
+        <div class="card-body">
+          <div class="row2">
+            <div><label>Стартовый кадр</label><textarea data-field="tr.startFrame" placeholder="Medium shot of a female pop star singing into a vintage microphone, dark stage, dramatic spotlight, eyes closed, photorealistic, cinematic"></textarea></div>
+            <div><label>Финальный кадр</label><textarea data-field="tr.endFrame" placeholder="POV shot from behind the singer, looking out at a cheering crowd, bright stage lights, lens flare, energetic atmosphere"></textarea></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="num">02</span><h2>Переход (Veo prompt)</h2></div>
+        <div class="card-body">
+          <div class="row2">
+            <div>
+              <label>Движение камеры при переходе</label>
+              <select data-field="tr.camMove" data-custom="tr.camMoveCustom"></select>
+              <div class="custom-wrap"><input type="text" data-field="tr.camMoveCustom"></div>
+            </div>
+            <div>
+              <label>Реплика во время перехода <span class="opt">(необязательно)</span></label>
+              <input type="text" data-field="tr.dialogue" placeholder="when you look me in the eyes, I can see a million stars">
+            </div>
+          </div>
+          <label>Описание перехода</label>
+          <textarea data-field="tr.description" placeholder="a smooth arc shot starting on the front-facing view of the singer and circling around to seamlessly end on the POV shot from behind her"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ INGREDIENTS MODE ============ -->
+    <section class="mode-panel" data-panel="ingredients">
+      <div class="card">
+        <div class="card-head"><span class="num">01</span><h2>Ingredients — референсы</h2><span class="hint">персонажи, объекты, локация (изображения добавляются отдельно в Veo)</span></div>
+        <div class="card-body">
+          <div class="list" id="ing-items-list"></div>
+          <button class="add-btn" data-add="ing-item">+ добавить ingredient</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="num">02</span><h2>Композиция сцены</h2></div>
+        <div class="card-body">
+          <div class="row2">
+            <div>
+              <label>План</label>
+              <select data-field="ing.composition" data-custom="ing.compositionCustom"></select>
+              <div class="custom-wrap"><input type="text" data-field="ing.compositionCustom"></div>
+            </div>
+            <div>
+              <label>Движение камеры</label>
+              <select data-field="ing.camMove" data-custom="ing.camMoveCustom"></select>
+              <div class="custom-wrap"><input type="text" data-field="ing.camMoveCustom"></div>
+            </div>
+          </div>
+          <label>Действие в сцене</label>
+          <textarea data-field="ing.action" placeholder="the detective looks up at the woman from behind his desk"></textarea>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="num">03</span><h2>Диалог</h2></div>
+        <div class="card-body">
+          <div class="list" id="ing-dialogue-list"></div>
+          <button class="add-btn" data-add="ing-dialogue">+ добавить реплику</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SHARED: style / negative / technical ============ -->
+    <div class="shared-row">
+      <div class="card">
+        <div class="card-head"><span class="num">★</span><h2>Style &amp; Ambiance</h2><span class="hint">общее для всех режимов</span></div>
+        <div class="card-body">
+          <div class="row3">
+            <div>
+              <label>Эстетика</label>
+              <select data-field="common.aesthetic" data-custom="common.aestheticCustom"></select>
+              <div class="custom-wrap"><input type="text" data-field="common.aestheticCustom" placeholder="своя эстетика"></div>
+            </div>
+            <div>
+              <label>Освещение</label>
+              <select data-field="common.lighting" data-custom="common.lightingCustom"></select>
+              <div class="custom-wrap"><input type="text" data-field="common.lightingCustom" placeholder="своё освещение"></div>
+            </div>
+            <div>
+              <label>Настроение</label>
+              <select data-field="common.mood" data-custom="common.moodCustom"></select>
+              <div class="custom-wrap"><input type="text" data-field="common.moodCustom" placeholder="своё настроение"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="num">⚙</span><h2>Negative prompt &amp; параметры</h2></div>
+        <div class="card-body">
+          <div>
+            <label>Negative prompt <span class="opt">(позитивной формулировкой того, что исключить)</span></label>
+            <input type="text" data-field="common.negative" placeholder="a desolate landscape with no buildings or roads">
+          </div>
+          <div class="row3">
+            <div><label>Разрешение</label><select data-field="common.resolution"></select></div>
+            <div><label>Соотношение сторон</label><select data-field="common.aspect"></select></div>
+            <div><label>Длительность</label><select data-field="common.duration"></select></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ============ PREVIEW ============ -->
+  <aside class="preview">
+    <div class="preview-head">
+      <div>
+        <div class="kicker">Output</div>
+        <h2>Готовый промпт</h2>
+      </div>
+      <button class="mobile-close" id="mobilePreviewClose" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="text">Текст (EN)</button>
+      <button class="tab-btn" data-tab="json">JSON</button>
+    </div>
+    <div class="preview-body">
+      <div class="output-pane active" data-pane="text"><pre id="outText"></pre></div>
+      <div class="output-pane" data-pane="json"><pre id="outJson"></pre></div>
+    </div>
+    <div class="char-count" id="charCount"></div>
+    <div class="preview-actions">
+      <button class="btn primary" id="copyBtn">Скопировать</button>
+      <button class="btn" id="downloadBtn">Скачать .json</button>
+    </div>
+    <footer class="credit">Работает офлайн.</footer>
+  </aside>
+
+  <button class="mobile-fab" id="mobilePreviewToggle">📄 Промпт</button>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- preset dictionaries ---------------- */
+  var PRESETS = {
+    camMove: ["Static camera","Dolly in","Dolly out","Dolly zoom","Tracking shot","Tilt up","Tilt down","Crane shot","Aerial view","Slow pan left","Slow pan right","Whip pan","POV shot","Handheld shot","Zoom in","Zoom out","Smooth 180-degree arc shot","Custom…"],
+    composition: ["Medium shot","Wide shot","Close-up","Extreme close-up","Two-shot","Over-the-shoulder shot","Low angle","High angle","Establishing shot","Eye-level shot","Custom…"],
+    lens: ["Standard lens","Shallow depth of field","Deep focus","Wide-angle lens","Macro lens","Soft focus","Telephoto lens","Custom…"],
+    aesthetic: ["Photorealistic, cinematic","Claymation style, stop-motion aesthetic, visible fingerprints and clay texture","Film noir, high-contrast black and white","Anime style","Documentary style, handheld realism","Epic fantasy","Neon cyberpunk","Vintage 35mm film","Custom…"],
+    lighting: ["Natural daylight","Soft studio lighting","Golden hour","Harsh fluorescent overhead lights","Soft morning light","Dramatic single-source spotlight","Moody, cool blue tones","Candlelight","Neon-lit","Overcast, diffused light","Custom…"],
+    mood: ["Neutral","Melancholic","Awe-inspiring","Energetic","Tense, suspenseful","Whimsical","Romantic","Eerie","Triumphant","Custom…"],
+    resolution: ["1080p","720p"],
+    aspect: ["16:9","9:16"],
+    duration: ["8","6","4"],
+    emotion: ["Neutral","Wonder and reverence","Joy","Fear","Anger","Sadness","Determination","Curiosity","Custom…"],
+    shotType: ["Medium shot","Wide shot","Close-up","Reverse shot","Tracking shot","Crane shot, high angle","Establishing shot","Custom…"]
+  };
+
+  /* ---------------- state ---------------- */
+  var state = {
+    mode: "standard",
+    std: {
+      camMove:"Medium shot", camMoveCustom:"",
+      composition:"Medium shot", compositionCustom:"",
+      lens:"Standard lens", lensCustom:"",
+      subject:"", action:"", context:"", ambient:"",
+      dialogue: [], sfx: []
+    },
+    ts: { segments: [] },
+    tr: {
+      startFrame:"", endFrame:"",
+      camMove:"Smooth 180-degree arc shot", camMoveCustom:"",
+      dialogue:"", description:""
+    },
+    ing: {
+      items: [],
+      composition:"Medium shot", compositionCustom:"",
+      camMove:"Static shot", camMoveCustom:"",
+      action:"", dialogue: []
+    },
+    common: {
+      aesthetic:"Photorealistic, cinematic", aestheticCustom:"",
+      lighting:"Natural daylight", lightingCustom:"",
+      mood:"Neutral", moodCustom:"",
+      negative:"",
+      resolution:"1080p", aspect:"16:9", duration:"8"
+    }
+  };
+
+  function defaultState(){ return JSON.parse(JSON.stringify(state)); }
+  var INITIAL = defaultState();
+
+  function uid(){ return Math.random().toString(36).slice(2,9); }
+
+  function newDialogueRow(speaker, line){ return {id:uid(), speaker:speaker||"", line:line||""}; }
+  function newSfxRow(text){ return {id:uid(), text:text||""}; }
+  function newSegment(start,end,shot,desc,sfx,emotion,dialogue){
+    return {id:uid(), start:start||"00:00", end:end||"00:02", shot:shot||"Medium shot", shotCustom:"",
+            desc:desc||"", sfx:sfx||"", emotion:emotion||"Neutral", emotionCustom:"", dialogue:dialogue||""};
+  }
+  function newIngredient(name, desc){ return {id:uid(), name:name||"", desc:desc||""}; }
+
+  /* seed example content so the tool never starts empty */
+  state.std.subject = "a tired corporate worker in a wrinkled 1980s suit";
+  state.std.action = "rubbing his temples in exhaustion, staring at a blinking cursor";
+  state.std.context = "a cluttered office late at night, papers stacked on every surface, a bulky 1980s computer humming on the desk";
+  state.std.dialogue = [];
+  state.std.sfx = [newSfxRow("the low hum of the computer, a distant siren outside")];
+
+  state.ts.segments = [
+    newSegment("00:00","00:02","Medium shot, from behind","a young explorer pushes aside a large jungle vine to reveal a hidden path","the rustle of dense leaves, distant exotic bird calls","Curiosity",""),
+    newSegment("00:02","00:04","Reverse shot, close-up","the explorer's face fills with awe as she gazes at moss-covered ruins ahead","","Wonder and reverence","")
+  ];
+
+  state.tr.startFrame = "Medium shot of a female pop star singing passionately into a vintage microphone, dark stage lit by a single dramatic spotlight, eyes closed, photorealistic, cinematic";
+  state.tr.endFrame = "POV shot from behind the singer, looking out at a large cheering crowd, bright stage lights creating lens flare, energetic atmosphere";
+  state.tr.description = "a smooth arc shot starting on the front-facing view of the singer and circling around her to seamlessly end on the POV shot from behind her on stage";
+  state.tr.dialogue = "when you look me in the eyes, I can see a million stars";
+
+  state.ing.items = [
+    newIngredient("Detective", "a weary man in his 50s, rumpled trench coat, sits behind a cluttered desk"),
+    newIngredient("Woman", "a mysterious woman in a red coat standing in the doorway"),
+    newIngredient("Office setting", "a dim, smoke-filled 1940s private-eye office, venetian blind shadows on the wall")
+  ];
+  state.ing.action = "the detective looks up at the woman as she steps through the door";
+  state.ing.dialogue = [
+    newDialogueRow("Detective", "Of all the offices in this town, you had to walk into mine."),
+    newDialogueRow("Woman", "You were highly recommended.")
+  ];
+
+  var savedInitial = null;
+
+  /* ---------------- helpers ---------------- */
+  function get(path){
+    var parts = path.split(".");
+    var o = state;
+    for (var i=0;i<parts.length;i++){ o = o[parts[i]]; if (o===undefined) return ""; }
+    return o;
+  }
+  function set(path, val){
+    var parts = path.split(".");
+    var o = state;
+    for (var i=0;i<parts.length-1;i++){ o = o[parts[i]]; }
+    o[parts[parts.length-1]] = val;
+  }
+  function resolveVal(baseVal, customVal){
+    if (baseVal === "Custom…") return (customVal||"").trim();
+    return baseVal||"";
+  }
+  function esc(s){ return (s||"").toString(); }
+
+  /* ---------------- populate every <select> that has data-field matching a preset key ---------------- */
+  var PRESET_KEY_MAP = {
+    "std.camMove":"camMove", "std.composition":"composition", "std.lens":"lens",
+    "tr.camMove":"camMove", "ing.camMove":"camMove", "ing.composition":"composition",
+    "common.aesthetic":"aesthetic", "common.lighting":"lighting", "common.mood":"mood",
+    "common.resolution":"resolution", "common.aspect":"aspect", "common.duration":"duration"
+  };
+
+  function buildSelects(){
+    document.querySelectorAll("select[data-field]").forEach(function(sel){
+      var field = sel.getAttribute("data-field");
+      var presetKey = PRESET_KEY_MAP[field];
+      if (!presetKey) return;
+      var list = PRESETS[presetKey];
+      sel.innerHTML = "";
+      list.forEach(function(opt){
+        var o = document.createElement("option");
+        var display = opt;
+        if (presetKey === "resolution") display = opt;
+        if (presetKey === "aspect") display = opt;
+        if (presetKey === "duration") display = opt + "s";
+        o.value = opt; o.textContent = display;
+        sel.appendChild(o);
+      });
+    });
+  }
+
+  /* ---------------- generic binding for simple fields (select/input/textarea with data-field) ---------------- */
+  function bindSimpleFields(root){
+    root.querySelectorAll("[data-field]").forEach(function(el){
+      var field = el.getAttribute("data-field");
+      // skip ones handled by list renderers (none use plain data-field inside lists at top level)
+      var val = get(field);
+      if (el.tagName === "SELECT" || el.tagName === "INPUT" || el.tagName === "TEXTAREA"){
+        el.value = val;
+      }
+      el.addEventListener("input", function(){
+        set(field, el.value);
+        syncCustomVisibility(el);
+        render();
+      });
+      el.addEventListener("change", function(){
+        set(field, el.value);
+        syncCustomVisibility(el);
+        render();
+      });
+    });
+  }
+
+  function syncCustomVisibility(el){
+    var customTarget = el.getAttribute("data-custom");
+    if (!customTarget) {
+      // maybe this IS the custom input -> nothing to toggle
+      return;
+    }
+    var wrap = el.parentElement.querySelector(".custom-wrap");
+    if (!wrap) return;
+    if (el.value === "Custom…"){ wrap.classList.add("show"); }
+    else { wrap.classList.remove("show"); }
+  }
+
+  function initCustomVisibilityAll(){
+    document.querySelectorAll("select[data-custom]").forEach(function(sel){
+      syncCustomVisibility(sel);
+    });
+  }
+
+  /* ---------------- dynamic list renderers ---------------- */
+  function renderStdDialogue(){
+    var wrap = document.getElementById("std-dialogue-list");
+    wrap.innerHTML = "";
+    state.std.dialogue.forEach(function(row){
+      var div = document.createElement("div");
+      div.className = "list-item";
+      div.innerHTML =
+        '<button class="item-remove" title="удалить">✕</button>' +
+        '<div class="item-grid">' +
+          '<div><label>Персонаж</label><input type="text" class="f-speaker" placeholder="A woman" value="'+esc(row.speaker)+'"></div>' +
+          '<div><label>Реплика</label><input type="text" class="f-line" placeholder="We have to leave now." value="'+esc(row.line)+'"></div>' +
+        '</div>';
+      div.querySelector(".item-remove").addEventListener("click", function(){
+        state.std.dialogue = state.std.dialogue.filter(function(r){return r.id!==row.id;});
+        renderStdDialogue(); render();
+      });
+      div.querySelector(".f-speaker").addEventListener("input", function(e){ row.speaker = e.target.value; render(); });
+      div.querySelector(".f-line").addEventListener("input", function(e){ row.line = e.target.value; render(); });
+      wrap.appendChild(div);
+    });
+  }
+
+  function renderStdSfx(){
+    var wrap = document.getElementById("std-sfx-list");
+    wrap.innerHTML = "";
+    state.std.sfx.forEach(function(row){
+      var div = document.createElement("div");
+      div.className = "list-item";
+      div.innerHTML =
+        '<button class="item-remove" title="удалить">✕</button>' +
+        '<div><label>SFX</label><input type="text" class="f-sfx" placeholder="thunder cracks in the distance" value="'+esc(row.text)+'"></div>';
+      div.querySelector(".item-remove").addEventListener("click", function(){
+        state.std.sfx = state.std.sfx.filter(function(r){return r.id!==row.id;});
+        renderStdSfx(); render();
+      });
+      div.querySelector(".f-sfx").addEventListener("input", function(e){ row.text = e.target.value; render(); });
+      wrap.appendChild(div);
+    });
+  }
+
+  function renderSegments(){
+    var wrap = document.getElementById("ts-segments-list");
+    wrap.innerHTML = "";
+    state.ts.segments.forEach(function(seg, idx){
+      var div = document.createElement("div");
+      div.className = "list-item";
+      var shotOptions = PRESETS.shotType.map(function(o){
+        return '<option value="'+o+'"'+(o===seg.shot?" selected":"")+'>'+o+'</option>';
+      }).join("");
+      var emoOptions = PRESETS.emotion.map(function(o){
+        return '<option value="'+o+'"'+(o===seg.emotion?" selected":"")+'>'+o+'</option>';
+      }).join("");
+      div.innerHTML =
+        '<button class="item-remove" title="удалить">✕</button>' +
+        '<label style="margin-bottom:8px;">Сегмент '+(idx+1)+' — таймкод</label>' +
+        '<div class="segment-time" style="margin-bottom:10px;">' +
+          '<input type="text" class="f-start" value="'+esc(seg.start)+'"><span>—</span><input type="text" class="f-end" value="'+esc(seg.end)+'">' +
+        '</div>' +
+        '<div class="item-grid">' +
+          '<div><label>Тип плана</label><select class="f-shot">'+shotOptions+'</select>' +
+            '<div class="custom-wrap'+(seg.shot==="Custom…"?" show":"")+'"><input type="text" class="f-shot-custom" placeholder="свой тип плана" value="'+esc(seg.shotCustom)+'"></div></div>' +
+          '<div><label>Эмоция</label><select class="f-emotion">'+emoOptions+'</select>' +
+            '<div class="custom-wrap'+(seg.emotion==="Custom…"?" show":"")+'"><input type="text" class="f-emotion-custom" placeholder="своя эмоция" value="'+esc(seg.emotionCustom)+'"></div></div>' +
+        '</div>' +
+        '<label style="margin-top:8px;">Описание кадра</label>' +
+        '<textarea class="f-desc" placeholder="what happens in this shot">'+esc(seg.desc)+'</textarea>' +
+        '<div class="item-grid" style="margin-top:8px;">' +
+          '<div><label>SFX <span class="opt">(необязательно)</span></label><input type="text" class="f-sfx" placeholder="SFX: distant thunder" value="'+esc(seg.sfx)+'"></div>' +
+          '<div><label>Реплика <span class="opt">(необязательно)</span></label><input type="text" class="f-dialogue" placeholder="She says, ..." value="'+esc(seg.dialogue)+'"></div>' +
+        '</div>';
+
+      div.querySelector(".item-remove").addEventListener("click", function(){
+        state.ts.segments = state.ts.segments.filter(function(s){return s.id!==seg.id;});
+        renderSegments(); render();
+      });
+      div.querySelector(".f-start").addEventListener("input", function(e){ seg.start=e.target.value; render(); });
+      div.querySelector(".f-end").addEventListener("input", function(e){ seg.end=e.target.value; render(); });
+      div.querySelector(".f-shot").addEventListener("change", function(e){
+        seg.shot=e.target.value;
+        div.querySelector(".custom-wrap").classList.toggle("show", seg.shot==="Custom…");
+        render();
+      });
+      div.querySelector(".f-shot-custom").addEventListener("input", function(e){ seg.shotCustom=e.target.value; render(); });
+      var customWraps = div.querySelectorAll(".custom-wrap");
+      div.querySelector(".f-emotion").addEventListener("change", function(e){
+        seg.emotion=e.target.value;
+        customWraps[1].classList.toggle("show", seg.emotion==="Custom…");
+        render();
+      });
+      div.querySelector(".f-emotion-custom").addEventListener("input", function(e){ seg.emotionCustom=e.target.value; render(); });
+      div.querySelector(".f-desc").addEventListener("input", function(e){ seg.desc=e.target.value; render(); });
+      div.querySelector(".f-sfx").addEventListener("input", function(e){ seg.sfx=e.target.value; render(); });
+      div.querySelector(".f-dialogue").addEventListener("input", function(e){ seg.dialogue=e.target.value; render(); });
+
+      wrap.appendChild(div);
+    });
+  }
+
+  function renderIngredients(){
+    var wrap = document.getElementById("ing-items-list");
+    wrap.innerHTML = "";
+    state.ing.items.forEach(function(item){
+      var div = document.createElement("div");
+      div.className = "list-item";
+      div.innerHTML =
+        '<button class="item-remove" title="удалить">✕</button>' +
+        '<div class="item-grid">' +
+          '<div><label>Название</label><input type="text" class="f-name" placeholder="Detective" value="'+esc(item.name)+'"></div>' +
+          '<div><label>Описание для референса</label><input type="text" class="f-desc" placeholder="a weary man in his 50s..." value="'+esc(item.desc)+'"></div>' +
+        '</div>';
+      div.querySelector(".item-remove").addEventListener("click", function(){
+        state.ing.items = state.ing.items.filter(function(r){return r.id!==item.id;});
+        renderIngredients(); render();
+      });
+      div.querySelector(".f-name").addEventListener("input", function(e){ item.name=e.target.value; render(); });
+      div.querySelector(".f-desc").addEventListener("input", function(e){ item.desc=e.target.value; render(); });
+      wrap.appendChild(div);
+    });
+  }
+
+  function renderIngDialogue(){
+    var wrap = document.getElementById("ing-dialogue-list");
+    wrap.innerHTML = "";
+    state.ing.dialogue.forEach(function(row){
+      var div = document.createElement("div");
+      div.className = "list-item";
+      div.innerHTML =
+        '<button class="item-remove" title="удалить">✕</button>' +
+        '<div class="item-grid">' +
+          '<div><label>Персонаж</label><input type="text" class="f-speaker" placeholder="Detective" value="'+esc(row.speaker)+'"></div>' +
+          '<div><label>Реплика</label><input type="text" class="f-line" placeholder="You were highly recommended." value="'+esc(row.line)+'"></div>' +
+        '</div>';
+      div.querySelector(".item-remove").addEventListener("click", function(){
+        state.ing.dialogue = state.ing.dialogue.filter(function(r){return r.id!==row.id;});
+        renderIngDialogue(); render();
+      });
+      div.querySelector(".f-speaker").addEventListener("input", function(e){ row.speaker=e.target.value; render(); });
+      div.querySelector(".f-line").addEventListener("input", function(e){ row.line=e.target.value; render(); });
+      wrap.appendChild(div);
+    });
+  }
+
+  /* ---------------- add-buttons ---------------- */
+  document.addEventListener("click", function(e){
+    var btn = e.target.closest("[data-add]");
+    if (!btn) return;
+    var kind = btn.getAttribute("data-add");
+    if (kind==="std-dialogue"){ state.std.dialogue.push(newDialogueRow()); renderStdDialogue(); }
+    if (kind==="std-sfx"){ state.std.sfx.push(newSfxRow()); renderStdSfx(); }
+    if (kind==="ts-segment"){ state.ts.segments.push(newSegment()); renderSegments(); }
+    if (kind==="ing-item"){ state.ing.items.push(newIngredient()); renderIngredients(); }
+    if (kind==="ing-dialogue"){ state.ing.dialogue.push(newDialogueRow()); renderIngDialogue(); }
+    render();
+  });
+
+  /* ---------------- mode switching ---------------- */
+  document.querySelectorAll(".mode-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      document.querySelectorAll(".mode-btn").forEach(function(b){b.classList.remove("active");});
+      btn.classList.add("active");
+      state.mode = btn.getAttribute("data-mode");
+      document.querySelectorAll(".mode-panel").forEach(function(p){
+        p.classList.toggle("active", p.getAttribute("data-panel")===state.mode);
+      });
+      render();
+    });
+  });
+
+  /* ---------------- tabs ---------------- */
+  document.querySelectorAll(".tab-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      document.querySelectorAll(".tab-btn").forEach(function(b){b.classList.remove("active");});
+      btn.classList.add("active");
+      var tab = btn.getAttribute("data-tab");
+      document.querySelectorAll(".output-pane").forEach(function(p){
+        p.classList.toggle("active", p.getAttribute("data-pane")===tab);
+      });
+    });
+  });
+
+  /* ---------------- composition of final prompt ---------------- */
+  function joinClean(parts, sep){
+    return parts.filter(function(p){ return p && p.toString().trim().length; }).join(sep);
+  }
+
+  function styleClause(){
+    var a = resolveVal(state.common.aesthetic, state.common.aestheticCustom);
+    var l = resolveVal(state.common.lighting, state.common.lightingCustom);
+    var m = resolveVal(state.common.mood, state.common.moodCustom);
+    var bits = [];
+    if (a) bits.push(a);
+    if (l) bits.push("lit by " + l.charAt(0).toLowerCase()+l.slice(1));
+    if (m && m!=="Neutral") bits.push(m.charAt(0).toLowerCase()+m.slice(1)+" mood");
+    return bits.join(", ");
+  }
+
+  function buildStandardText(){
+    var camMove = resolveVal(state.std.camMove, state.std.camMoveCustom);
+    var comp = resolveVal(state.std.composition, state.std.compositionCustom);
+    var lens = resolveVal(state.std.lens, state.std.lensCustom);
+    var cine = joinClean([camMove, comp!==camMove?comp:"", (lens && lens!=="Standard lens")?lens:""], ", ");
+
+    var sentence = joinClean([
+      cine,
+      state.std.subject,
+      state.std.action
+    ], ", ");
+
+    var full = sentence;
+    if (state.std.context) full += (full?" in ":"") + state.std.context + ".";
+    else full += ".";
+
+    var style = styleClause();
+    if (style) full += " " + style.charAt(0).toUpperCase()+style.slice(1) + ".";
+
+    var audioLines = [];
+    state.std.dialogue.forEach(function(d){
+      if (d.speaker || d.line) audioLines.push(joinClean([d.speaker, 'says, "'+d.line+'"'], " "));
+    });
+    var sfxTxt = joinClean(state.std.sfx.map(function(s){return s.text;}), "; ");
+    if (sfxTxt) audioLines.push("SFX: " + sfxTxt + ".");
+    if (state.std.ambient) audioLines.push("Ambient noise: " + state.std.ambient + ".");
+
+    var out = full;
+    if (audioLines.length) out += "\n\n" + audioLines.join(" ");
+    return out.trim();
+  }
+
+  function buildTimestampText(){
+    var lines = state.ts.segments.map(function(seg){
+      var shot = resolveVal(seg.shot, seg.shotCustom);
+      var emo = resolveVal(seg.emotion, seg.emotionCustom);
+      var bits = [shot, seg.desc];
+      var tail = [];
+      if (seg.dialogue) tail.push(seg.dialogue);
+      if (seg.sfx) tail.push("SFX: " + seg.sfx + ".");
+      if (emo && emo!=="Neutral") tail.push("Emotion: " + emo + ".");
+      var main = joinClean(bits, ", ");
+      var line = "["+seg.start+"-"+seg.end+"] " + main + (main && !/[.!?]$/.test(main.trim())?".":"");
+      if (tail.length) line += " " + tail.join(" ");
+      return line;
+    });
+    var out = lines.join("\n");
+    var style = styleClause();
+    if (style) out += "\n\nOverall style: " + style + ".";
+    return out.trim();
+  }
+
+  function buildTransitionText(){
+    var camMove = resolveVal(state.tr.camMove, state.tr.camMoveCustom);
+    var out = "The camera performs a " + (camMove || "smooth transition") + ", starting on the first provided frame and seamlessly transitioning to end on the second provided frame";
+    if (state.tr.description) out += ": " + state.tr.description;
+    out += ".";
+    if (state.tr.dialogue) out += ' The subject says, "' + state.tr.dialogue + '."';
+    var style = styleClause();
+    if (style) out += " " + style.charAt(0).toUpperCase()+style.slice(1) + ".";
+    out += "\n\n— Reference frames to generate first (e.g. with Gemini 2.5 Flash Image):\nStart: " + (state.tr.startFrame||"—") + "\nEnd: " + (state.tr.endFrame||"—");
+    return out.trim();
+  }
+
+  function buildIngredientsText(){
+    var names = state.ing.items.map(function(i){return i.name;}).filter(Boolean);
+    var camMove = resolveVal(state.ing.camMove, state.ing.camMoveCustom);
+    var comp = resolveVal(state.ing.composition, state.ing.compositionCustom);
+    var lead = "Using the provided images for " + (names.length? names.join(", ") : "the characters and setting") + ", create a " + (comp||"medium shot").toLowerCase();
+    if (camMove && camMove!=="Static shot") lead += " with a " + camMove.toLowerCase();
+    if (state.ing.action) lead += " where " + state.ing.action;
+    lead += ".";
+
+    var dLines = state.ing.dialogue.map(function(d){
+      if (!d.speaker && !d.line) return "";
+      return d.speaker + ' says, "' + d.line + '."';
+    }).filter(Boolean);
+
+    var refBlock = state.ing.items.map(function(i){
+      return "• " + (i.name||"Untitled") + " — " + (i.desc||"—");
+    }).join("\n");
+
+    var style = styleClause();
+    var out = lead;
+    if (dLines.length) out += "\n" + dLines.join(" ");
+    if (style) out += "\n" + style.charAt(0).toUpperCase()+style.slice(1) + ".";
+    out += "\n\n— Ingredient references:\n" + (refBlock || "—");
+    return out.trim();
+  }
+
+  function buildNegativeAndTech(){
+    var lines = [];
+    if (state.common.negative) lines.push("Negative prompt: " + state.common.negative + ".");
+    lines.push("Settings: " + state.common.resolution + ", " + state.common.aspect + " aspect ratio, " + state.common.duration + "s clip.");
+    return lines.join("\n");
+  }
+
+  function buildText(){
+    var body;
+    if (state.mode==="standard") body = buildStandardText();
+    else if (state.mode==="timestamp") body = buildTimestampText();
+    else if (state.mode==="transition") body = buildTransitionText();
+    else body = buildIngredientsText();
+    return (body + "\n\n" + buildNegativeAndTech()).trim();
+  }
+
+  function buildJson(){
+    var common = {
+      style: {
+        aesthetic: resolveVal(state.common.aesthetic, state.common.aestheticCustom),
+        lighting: resolveVal(state.common.lighting, state.common.lightingCustom),
+        mood: resolveVal(state.common.mood, state.common.moodCustom)
+      },
+      negativePrompt: state.common.negative || null,
+      technical: {
+        resolution: state.common.resolution,
+        aspectRatio: state.common.aspect,
+        durationSeconds: Number(state.common.duration)
+      }
+    };
+
+    var payload = { model: "Veo 3.1", mode: state.mode };
+
+    if (state.mode==="standard"){
+      payload.cinematography = {
+        cameraMovement: resolveVal(state.std.camMove, state.std.camMoveCustom),
+        composition: resolveVal(state.std.composition, state.std.compositionCustom),
+        lensAndFocus: resolveVal(state.std.lens, state.std.lensCustom)
+      };
+      payload.subject = state.std.subject;
+      payload.action = state.std.action;
+      payload.context = state.std.context;
+      payload.audio = {
+        dialogue: state.std.dialogue.filter(function(d){return d.speaker||d.line;}).map(function(d){return {speaker:d.speaker, line:d.line};}),
+        sfx: state.std.sfx.map(function(s){return s.text;}).filter(Boolean),
+        ambientNoise: state.std.ambient || null
+      };
+    } else if (state.mode==="timestamp"){
+      payload.segments = state.ts.segments.map(function(seg){
+        return {
+          start: seg.start, end: seg.end,
+          shotType: resolveVal(seg.shot, seg.shotCustom),
+          description: seg.desc,
+          sfx: seg.sfx || null,
+          dialogue: seg.dialogue || null,
+          emotion: resolveVal(seg.emotion, seg.emotionCustom)
+        };
+      });
+    } else if (state.mode==="transition"){
+      payload.workflow = "first_and_last_frame";
+      payload.referenceFrames = { start: state.tr.startFrame, end: state.tr.endFrame };
+      payload.transition = {
+        cameraMovement: resolveVal(state.tr.camMove, state.tr.camMoveCustom),
+        description: state.tr.description,
+        dialogue: state.tr.dialogue || null
+      };
+    } else if (state.mode==="ingredients"){
+      payload.workflow = "ingredients_to_video";
+      payload.ingredients = state.ing.items.map(function(i){return {name:i.name, referenceDescription:i.desc};});
+      payload.scene = {
+        composition: resolveVal(state.ing.composition, state.ing.compositionCustom),
+        cameraMovement: resolveVal(state.ing.camMove, state.ing.camMoveCustom),
+        action: state.ing.action
+      };
+      payload.dialogue = state.ing.dialogue.filter(function(d){return d.speaker||d.line;}).map(function(d){return {speaker:d.speaker, line:d.line};});
+    }
+
+    payload.style = common.style;
+    payload.negativePrompt = common.negativePrompt;
+    payload.technical = common.technical;
+
+    return JSON.stringify(payload, null, 2);
+  }
+
+  /* ---------------- slate + render ---------------- */
+  var MODE_LABELS = {standard:"Standard", timestamp:"Timestamp", transition:"First/Last Frame", ingredients:"Ingredients"};
+
+  function shotCount(){
+    if (state.mode==="timestamp") return state.ts.segments.length || 1;
+    if (state.mode==="transition") return 2;
+    return 1;
+  }
+
+  function render(){
+    document.getElementById("slateMode").textContent = MODE_LABELS[state.mode];
+    document.getElementById("slateAspect").textContent = state.common.aspect;
+    document.getElementById("slateRes").textContent = state.common.resolution;
+    document.getElementById("slateDur").textContent = state.common.duration + "s";
+    document.getElementById("slateShots").textContent = shotCount();
+
+    var text = buildText();
+    var json = buildJson();
+    document.getElementById("outText").textContent = text;
+    document.getElementById("outJson").textContent = json;
+    document.getElementById("charCount").textContent = text.length + " символов в текстовом промпте";
+  }
+
+  /* ---------------- copy / download ---------------- */
+  document.getElementById("copyBtn").addEventListener("click", function(){
+    var activeTab = document.querySelector(".tab-btn.active").getAttribute("data-tab");
+    var content = activeTab==="json" ? document.getElementById("outJson").textContent : document.getElementById("outText").textContent;
+    var doCopiedUi = function(){
+      this.classList.add("copied");
+      var old = this.textContent;
+      this.textContent = "Скопировано ✓";
+      var self = this;
+      setTimeout(function(){ self.classList.remove("copied"); self.textContent = old; }, 1400);
+    }.bind(this);
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(content).then(doCopiedUi, function(){ fallbackCopy(content); doCopiedUi(); });
+    } else {
+      fallbackCopy(content); doCopiedUi();
+    }
+  });
+  function fallbackCopy(text){
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); }catch(e){}
+    document.body.removeChild(ta);
+  }
+
+  document.getElementById("downloadBtn").addEventListener("click", function(){
+    var json = document.getElementById("outJson").textContent;
+    var blob = new Blob([json], {type:"application/json"});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = "veo3-prompt.json";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  /* ---------------- reset ---------------- */
+  document.getElementById("resetBtn").addEventListener("click", function(){
+    if (!confirm("Сбросить все поля")) return;
+    state = JSON.parse(JSON.stringify(INITIAL));
+    fullRerender();
+  });
+
+  /* ---------------- theme ---------------- */
+  function applyTheme(theme){
+    document.documentElement.setAttribute("data-theme", theme);
+    document.querySelectorAll(".theme-btn").forEach(function(b){
+      b.classList.toggle("active", b.getAttribute("data-theme-btn")===theme);
+    });
+    try{ localStorage.setItem("veo3PromptStudioTheme", theme); }catch(e){}
+  }
+  document.querySelectorAll(".theme-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){ applyTheme(btn.getAttribute("data-theme-btn")); });
+  });
+  (function initTheme(){
+    var saved = null;
+    try{ saved = localStorage.getItem("veo3PromptStudioTheme"); }catch(e){}
+    if (!saved){
+      saved = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
+    }
+    applyTheme(saved);
+  })();
+
+  /* ---------------- mobile preview drawer ---------------- */
+  var mobileToggle = document.getElementById("mobilePreviewToggle");
+  var mobileClose = document.getElementById("mobilePreviewClose");
+  var previewEl = document.querySelector(".preview");
+  if (mobileToggle){
+    mobileToggle.addEventListener("click", function(){
+      previewEl.classList.add("open");
+      document.body.classList.add("drawer-open");
+    });
+  }
+  if (mobileClose){
+    mobileClose.addEventListener("click", function(){
+      previewEl.classList.remove("open");
+      document.body.classList.remove("drawer-open");
+    });
+  }
+
+  /* ---------------- initial wiring ---------------- */
+  function fullRerender(){
+    buildSelects();
+    bindSimpleFields(document);
+    initCustomVisibilityAll();
+    renderStdDialogue();
+    renderStdSfx();
+    renderSegments();
+    renderIngredients();
+    renderIngDialogue();
+    // re-apply select values that buildSelects reset
+    document.querySelectorAll("select[data-field]").forEach(function(sel){
+      var field = sel.getAttribute("data-field");
+      var v = get(field);
+      if (v) sel.value = v;
+      syncCustomVisibility(sel);
+    });
+    document.querySelectorAll("[data-field]").forEach(function(el){
+      if (el.tagName!=="SELECT"){ el.value = get(el.getAttribute("data-field")); }
+    });
+    render();
+  }
+
+  INITIAL = defaultState();
+  fullRerender();
+
+})();
+</script>
+
+</body>
+</html>
